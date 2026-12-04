@@ -1,0 +1,9 @@
+# إعداد نشر «تبصرة» على Netlify
+[build]
+  publish = "."
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+# يعمل الموقع بلا بناء؛ الملفات ثابتة والدالة في netlify/functions
