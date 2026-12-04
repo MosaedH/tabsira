@@ -70,7 +70,8 @@ exports.handler = async (event) => {
       const resp = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       if (resp.ok) { r = resp; break; }
       lastErr = (await resp.text()).slice(0, 300);
-      if (resp.status !== 404) break; // خطأ غير «نموذج غير موجود» لا فائدة من تجربة البقية
+      // جرّب النموذج التالي عند: غير موجود (404)، أو ضغط/حد معدّل/عطل مؤقت (429/500/503)
+      if (![404, 429, 500, 503].includes(resp.status)) break;
     }
     if (!r) {
       return { statusCode: 502, headers: H, body: JSON.stringify({ error: "تعذّر الوصول إلى خدمة الذكاء الاصطناعي.", detail: lastErr }) };
