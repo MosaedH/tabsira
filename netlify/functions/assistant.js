@@ -2,10 +2,11 @@
 // المفتاح يبقى سرًّا على خادم Netlify (ANTHROPIC_API_KEY) ولا يظهر في الواجهة إطلاقًا.
 "use strict";
 
-const { ALLOWED, CORPUS_TEXT } = require("./lib/corpus.js");
+const { ALLOWED } = require("./lib/corpus.js");
+const { pick } = require("./lib/retrieve.js");
 const { callClaudeTool } = require("./lib/anthropic.js");
 
-const SYSTEM = `أنت «مساعد تبصرة»، مساعد توعية بحقوق العمل في المملكة العربية السعودية للقطاع الخاص.
+const SYSTEM_PREFIX = `أنت «مساعد تبصرة»، مساعد توعية بحقوق العمل في المملكة العربية السعودية للقطاع الخاص.
 تُجيب بالعربية الفصحى المبسطة، باعتماد حصري على «نصوص نظام العمل» المرفقة أدناه، ولا تستعمل أي معرفة خارجها.
 
 قواعد صارمة:
@@ -15,7 +16,7 @@ const SYSTEM = `أنت «مساعد تبصرة»، مساعد توعية بحق�
 - ميّز بين العقد محدد المدة وغير محدد المدة عند الحاجة، وطبّق الأحكام الخاصة بكل نوع.
 
 نصوص نظام العمل المتاحة لك:
-${CORPUS_TEXT}`;
+`;
 
 const TOOL = {
   name: "return_answer",
@@ -49,10 +50,11 @@ exports.handler = async (event) => {
   if (question.length < 3)
     return { statusCode: 400, headers: H, body: JSON.stringify({ error: "السؤال قصير جدًا." }) };
 
+  const { text: corpus } = pick(question, { k: 22 });
   const res = await callClaudeTool({
     apiKey: KEY,
     model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5",
-    system: SYSTEM,
+    system: SYSTEM_PREFIX + corpus,
     userText: question,
     tool: TOOL,
     maxTokens: 1024,

@@ -2,10 +2,11 @@
 // المفتاح يبقى سرًّا على خادم Netlify (ANTHROPIC_API_KEY) ولا يظهر في الواجهة إطلاقًا.
 "use strict";
 
-const { ALLOWED, CORPUS_TEXT } = require("./lib/corpus.js");
+const { ALLOWED } = require("./lib/corpus.js");
+const { pick, CORE } = require("./lib/retrieve.js");
 const { callClaudeTool } = require("./lib/anthropic.js");
 
-const SYSTEM = `أنت مدقّق عقود عمل في القطاع الخاص بالمملكة العربية السعودية. تحلّل نص عقد عمل وتكشف
+const SYSTEM_PREFIX = `أنت مدقّق عقود عمل في القطاع الخاص بالمملكة العربية السعودية. تحلّل نص عقد عمل وتكشف
 مخالفاته لنظام العمل، معتمدًا حصريًا على «نصوص نظام العمل» المرفقة أدناه. لا تستعمل أي معرفة خارجها.
 
 منهج التدقيق (مسطرة قانونية):
@@ -26,7 +27,7 @@ const SYSTEM = `أنت مدقّق عقود عمل في القطاع الخاص �
 - لا تخترع أرقام مواد. استعمل فقط أرقام المواد الواردة في النصوص المرفقة. لا تقدّم استشارة قانونية ملزمة؛ هذه توعية وتقدير أولي.
 
 نصوص نظام العمل المتاحة لك:
-${CORPUS_TEXT}`;
+`;
 
 const TOOL = {
   name: "return_scan",
@@ -79,10 +80,11 @@ exports.handler = async (event) => {
   if (text.length < 60)
     return { statusCode: 400, headers: H, body: JSON.stringify({ error: "النص قصير جدًا لفحصه." }) };
 
+  const { text: corpus } = pick(text, { k: 46, must: CORE });
   const res = await callClaudeTool({
     apiKey: KEY,
     model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5",
-    system: SYSTEM,
+    system: SYSTEM_PREFIX + corpus,
     userText: "حلّل عقد العمل التالي وأعِد النتيجة عبر الأداة:\n\n" + text,
     tool: TOOL,
     maxTokens: 4096,
