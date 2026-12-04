@@ -55,7 +55,8 @@ exports.handler = async (event) => {
     process.env.GEMINI_MODEL,
     "gemini-3.8-flash",
     "gemini-flash-latest",
-    "gemini-2.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-flash-lite-latest",
   ].filter(Boolean);
   const payload = {
     system_instruction: { parts: [{ text: SYSTEM }] },
