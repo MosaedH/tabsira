@@ -12,7 +12,8 @@ async function callClaudeTool({ apiKey, model, system, userText, tool, maxTokens
   const payload = {
     model,
     max_tokens: maxTokens || 1500,
-    system,
+    // نظام ثابت (تعليمات + نصوص المواد) مع تخزين مؤقت لخفض الكلفة والزمن على النداءات المتتابعة
+    system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
     messages: [{ role: "user", content: userText }],
     tools: [tool],
     tool_choice: { type: "tool", name: tool.name },
