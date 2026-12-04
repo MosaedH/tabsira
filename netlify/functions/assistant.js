@@ -51,12 +51,13 @@ exports.handler = async (event) => {
 
   // قائمة نماذج مرشّحة: المتغيّر البيئي أولًا، ثم بدائل حديثة. نجرّبها بالترتيب
   // ونتخطّى ما رجع 404 (نموذج غير متاح)، لتبقى الدالة صامدة أمام تغيّر أسماء نماذج Gemini.
+  // الأسرع والأعلى توافرًا أولًا (مهم: دوال Netlify المجانية تتوقف بعد ١٠ ثوانٍ)،
+  // ثم نماذج أقوى كاحتياط. أول نموذج ينجح يُعتمد.
   const MODELS = [
     process.env.GEMINI_MODEL,
-    "gemini-3.8-flash",
-    "gemini-flash-latest",
-    "gemini-3.5-flash-lite",
     "gemini-flash-lite-latest",
+    "gemini-3.5-flash-lite",
+    "gemini-flash-latest",
   ].filter(Boolean);
   const payload = {
     system_instruction: { parts: [{ text: SYSTEM }] },
