@@ -49,8 +49,14 @@ exports.handler = async (event) => {
   if (question.length < 3)
     return { statusCode: 400, headers: H, body: JSON.stringify({ error: "السؤال قصير جدًا." }) };
 
-  const MODEL = process.env.GEMINI_MODEL || "gemini-2.0-flash";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${KEY}`;
+  // قائمة نماذج مرشّحة: المتغيّر البيئي أولًا، ثم بدائل حديثة. نجرّبها بالترتيب
+  // ونتخطّى ما رجع 404 (نموذج غير متاح)، لتبقى الدالة صامدة أمام تغيّر أسماء نماذج Gemini.
+  const MODELS = [
+    process.env.GEMINI_MODEL,
+    "gemini-3.8-flash",
+    "gemini-flash-latest",
+    "gemini-2.5-flash",
+  ].filter(Boolean);
   const payload = {
     system_instruction: { parts: [{ text: SYSTEM }] },
     contents: [{ role: "user", parts: [{ text: question }] }],
@@ -58,10 +64,16 @@ exports.handler = async (event) => {
   };
 
   try {
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-    if (!r.ok) {
-      const t = await r.text();
-      return { statusCode: 502, headers: H, body: JSON.stringify({ error: "تعذّر الوصول إلى خدمة الذكاء الاصطناعي.", detail: t.slice(0, 300) }) };
+    let r = null, lastErr = "";
+    for (const model of MODELS) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${KEY}`;
+      const resp = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      if (resp.ok) { r = resp; break; }
+      lastErr = (await resp.text()).slice(0, 300);
+      if (resp.status !== 404) break; // خطأ غير «نموذج غير موجود» لا فائدة من تجربة البقية
+    }
+    if (!r) {
+      return { statusCode: 502, headers: H, body: JSON.stringify({ error: "تعذّر الوصول إلى خدمة الذكاء الاصطناعي.", detail: lastErr }) };
     }
     const data = await r.json();
     const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
