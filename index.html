@@ -570,7 +570,7 @@ function fV({go:e}){
       const d=await res.json();
       if(!d||!d.short)throw new Error("empty");
       setBusy(!1);
-      push({id:No(),role:"bot",kind:"answer",qa:{q,short:d.short,explain:d.explain||"",articles:Array.isArray(d.articles)?d.articles:[],steps:Array.isArray(d.steps)?d.steps:[]}});
+      push({id:No(),role:"bot",kind:"answer",qa:{q,short:d.short,explain:d.explain||"",articles:Array.isArray(d.articles)?d.articles:[],steps:Array.isArray(d.steps)?d.steps:[],quotes:Array.isArray(d.quotes)?d.quotes:[]}});
     }catch(err){
       setBusy(!1);
       const mm=matchBank(q);
@@ -624,7 +624,7 @@ function fV({go:e}){
                 b.jsxs("div",{children:[
                   b.jsx("div",{className:"text-[10px] font-bold text-muted-foreground",children:"الشرح النظامي"}),
                   b.jsx("p",{className:"mt-1 text-[12.5px] leading-[1.95] text-foreground/90",children:C.explain})
-                ]}),
+                ]}),C.quotes&&C.quotes.length>0&&b.jsxs("div",{children:[b.jsx("div",{className:"text-[10px] font-bold text-muted-foreground",children:"النص النظامي المُقتبَس"}),b.jsx("div",{className:"mt-1.5 space-y-2",children:C.quotes.map((Q,qi)=>b.jsxs("div",{className:"rounded-lg border-r-2 border-accent/50 bg-accent/[0.04] px-3 py-2",children:[b.jsx("p",{className:"text-[12px] leading-[1.9] text-foreground/90",children:Q.text}),b.jsxs("div",{className:"mt-1 text-[10px] font-semibold text-accent",children:["— المادة ",Q.articleNo,Q.title?" — "+Q.title:""]})]},qi))})]}),
                 E.note&&b.jsx("div",{className:"rounded-lg border border-gold/40 bg-gold/8 px-3 py-2",children:b.jsx("p",{className:"text-[11.5px] leading-[1.85] text-foreground/85",children:E.note})}),
                 b.jsxs("div",{children:[
                   b.jsx("div",{className:"text-[10px] font-bold text-muted-foreground",children:"المادة النظامية"}),

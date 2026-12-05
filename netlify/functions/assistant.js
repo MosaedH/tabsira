@@ -2,8 +2,15 @@
 // المفتاح يبقى سرًّا على خادم Netlify (ANTHROPIC_API_KEY) ولا يظهر في الواجهة إطلاقًا.
 "use strict";
 
-const { ALLOWED } = require("./lib/corpus.js");
+const { ALLOWED, BY_NO } = require("./lib/corpus.js");
 const { pick } = require("./lib/retrieve.js");
+
+// تطبيع للتحقق من أن الاقتباس نصٌّ فعلي من المادة (يتجاهل الحركات والمسافات وعلامات الترقيم)
+const normQ = (s) =>
+  (s || "")
+    .replace(/[ً-ٰٟـ]/g, "")
+    .replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه")
+    .replace(/[^ء-ي0-9a-zA-Z]/g, "");
 const { callClaudeTool } = require("./lib/anthropic.js");
 const { check: rateCheck } = require("./lib/ratelimit.js");
 
@@ -16,6 +23,7 @@ const SYSTEM_PREFIX = `أنت «مساعد تبصرة»، مساعد توعية 
 - لا تخترع أرقام مواد ولا تخلط بأنظمة دول أخرى. لا تقدّم استشارة قانونية ملزمة؛ هذه توعية وتقدير أولي.
 - ميّز بين العقد محدد المدة وغير محدد المدة عند الحاجة، وطبّق الأحكام الخاصة بكل نوع.
 - النصوص المعنونة بـ【اللائحة التنفيذية】 تفصّل مواد النظام؛ استعن بها في الشرح، لكن ضع في حقل articles رقم مادة **النظام** فقط (لا أرقام اللائحة)، ويمكنك ذكر «وتفصّلها اللائحة التنفيذية» في الشرح.
+- في حقل quotes: انسخ حرفيًا الجملة أو الفقرة التي استندت إليها من نص **مادة النظام** المذكورة (كما وردت تمامًا دون إعادة صياغة)، وحدّد رقم مادتها. اقتبس فقط ما ورد نصًّا في المواد المعطاة.
 
 نصوص نظام العمل ولائحته التنفيذية المتاحة لك:
 `;
@@ -32,8 +40,21 @@ const TOOL = {
       explain: { type: "string", description: "شرح نظامي موجز يذكر المواد." },
       articles: { type: "array", items: { type: "string" }, description: "أرقام المواد كنصوص، مثل [\"75\",\"76\"]." },
       steps: { type: "array", items: { type: "string" }, description: "خطوات عملية موجزة، من ١ إلى ٤." },
+      quotes: {
+        type: "array",
+        description: "اقتباسات حرفية من نص المواد التي استندت إليها. انسخ الجملة أو الفقرة كما هي من نص المادة المعطى، دون تعديل أو اختصار بالحذف الجزئي.",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            articleNo: { type: "string", description: "رقم مادة النظام التي اقتُبست منها (من articles)." },
+            text: { type: "string", description: "النص الحرفي المقتبس من تلك المادة." },
+          },
+          required: ["articleNo", "text"],
+        },
+      },
     },
-    required: ["short", "explain", "articles", "steps"],
+    required: ["short", "explain", "articles", "steps", "quotes"],
   },
 };
 
@@ -71,11 +92,27 @@ exports.handler = async (event) => {
 
   const out = res.data;
   const articles = Array.isArray(out.articles) ? out.articles.map(String).filter((a) => ALLOWED.has(a)) : [];
+
+  // تحقّق من الاقتباسات: يبقى فقط ما هو نصٌّ حرفي فعلي من نص المادة المذكورة (منع الاختلاق)
+  const quotes = [];
+  const seen = new Set();
+  for (const q of Array.isArray(out.quotes) ? out.quotes : []) {
+    const no = String(q.articleNo || "");
+    const text = (q.text || "").toString().trim();
+    const art = BY_NO.get(no);
+    if (!art || text.length < 12) continue;
+    if (normQ(art.text).includes(normQ(text)) && !seen.has(no + text.slice(0, 20))) {
+      quotes.push({ articleNo: no, title: art.title, text });
+      seen.add(no + text.slice(0, 20));
+    }
+  }
+
   const body = {
     short: (out.short || "").toString(),
     explain: (out.explain || "").toString(),
     articles,
     steps: Array.isArray(out.steps) ? out.steps.map(String).slice(0, 6) : [],
+    quotes: quotes.slice(0, 4),
   };
   return { statusCode: 200, headers: H, body: JSON.stringify(body) };
 };
