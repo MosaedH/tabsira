@@ -15,7 +15,7 @@ function fV({go:e}){
     [step,setStep]=ie.useState(0),
     [copied,setCopied]=ie.useState(null),
     [asked,setAsked]=ie.useState([]),
-    [bankOpen,setBankOpen]=ie.useState(!0),
+    [bankOpen,setBankOpen]=ie.useState(!1),
     boxRef=ie.useRef(null);
   const[input,setInput]=ie.useState("");
   ie.useEffect(()=>{const el=boxRef.current;el&&(el.scrollTop=el.scrollHeight)},[msgs,busy]);
