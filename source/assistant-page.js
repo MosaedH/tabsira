@@ -47,17 +47,20 @@ function fV({go:e}){
   const sendFree=async()=>{
     const q=input.trim();
     if(busy||q.length<3)return;
+    const hist=msgs.filter(M=>M.id!=="w"&&(M.role==="user"||M.kind==="answer"||M.kind==="ask"||M.kind==="text")).map(M=>({role:M.role==="user"?"user":"bot",text:M.role==="user"?M.text:(M.kind==="answer"?((M.qa&&M.qa.short)||""):M.kind==="ask"?((M.clarify||"")+" "+((M.questions||[]).join(" | "))):(M.text||""))}));
+    hist.push({role:"user",text:q});
     setInput("");
     push({id:No(),role:"user",text:q});
     setBusy(!0),setStep(0);
     await wait(300),setStep(1);await wait(300),setStep(2);
     try{
-      const res=await fetch("/.netlify/functions/assistant",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:q})});
+      const res=await fetch((location.hostname.includes("netlify")?"/.netlify/functions/assistant":"/api/assistant"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:hist})});
       if(!res.ok)throw new Error("http "+res.status);
       const d=await res.json();
-      if(!d||!d.short)throw new Error("empty");
       setBusy(!1);
-      push({id:No(),role:"bot",kind:"answer",qa:{q,short:d.short,explain:d.explain||"",articles:Array.isArray(d.articles)?d.articles:[],steps:Array.isArray(d.steps)?d.steps:[]}});
+      if(d&&d.status==="need_info"){push({id:No(),role:"bot",kind:"ask",clarify:d.clarify||"",questions:Array.isArray(d.questions)?d.questions:[]});}
+      else if(d&&d.short){push({id:No(),role:"bot",kind:"answer",qa:{q,short:d.short,explain:d.explain||"",articles:Array.isArray(d.articles)?d.articles:[],steps:Array.isArray(d.steps)?d.steps:[],quotes:Array.isArray(d.quotes)?d.quotes:[]}});}
+      else throw new Error("empty");
     }catch(err){
       setBusy(!1);
       const mm=matchBank(q);
@@ -86,7 +89,7 @@ function fV({go:e}){
       b.jsxs("div",{ref:boxRef,className:"flex-1 space-y-4 overflow-y-auto px-4 py-5",children:[
         msgs.map(E=>{
           if(E.role==="user")return b.jsx("div",{className:"flex justify-start",children:b.jsx("div",{className:"max-w-[85%] rounded-2xl rounded-ss-md bg-primary px-4 py-2.5 text-[12.5px] leading-[1.85] text-primary-foreground",children:E.text})},E.id);
-          if(E.kind==="text")return b.jsxs("div",{className:"flex justify-end gap-2",children:[b.jsx(jo,{className:"mt-0.5 size-6 shrink-0"}),b.jsx("div",{className:"max-w-[85%] rounded-2xl rounded-se-md border border-border bg-muted/40 px-4 py-3 text-[12.5px] leading-[1.9] text-foreground/90",children:E.text})]},E.id);
+          if(E.kind==="text")return b.jsxs("div",{className:"flex justify-end gap-2",children:[b.jsx(jo,{className:"mt-0.5 size-6 shrink-0"}),b.jsx("div",{className:"max-w-[85%] rounded-2xl rounded-se-md border border-border bg-muted/40 px-4 py-3 text-[12.5px] leading-[1.9] text-foreground/90",children:E.text})]},E.id);if(E.kind==="ask")return b.jsxs("div",{className:"flex justify-end gap-2",children:[b.jsx(jo,{className:"mt-0.5 size-6 shrink-0"}),b.jsxs("div",{className:"max-w-[88%] rounded-2xl rounded-se-md border border-gold/40 bg-gold/8 px-4 py-3",children:[b.jsx("p",{className:"text-[12.5px] font-semibold leading-[1.9] text-foreground",children:E.clarify||"أحتاج بعض التفاصيل لأجيبك بدقّة:"}),b.jsx("ul",{className:"mt-2 space-y-1.5",children:(E.questions||[]).map((Q,qi)=>b.jsxs("li",{className:"flex gap-2 text-[12.5px] leading-[1.85] text-foreground/90",children:[b.jsx("span",{className:"mt-0.5 text-gold",children:"•"}),Q]},qi))}),b.jsx("p",{className:"mt-2 text-[11px] text-muted-foreground",children:"اكتب التفاصيل في الأسفل ليُكمل المساعد."})]})]},E.id);
           if(E.kind==="clarify")return b.jsxs("div",{className:"flex justify-end gap-2",children:[
             b.jsx(jo,{className:"mt-0.5 size-6 shrink-0"}),
             b.jsxs("div",{className:"max-w-[88%] rounded-2xl rounded-se-md border border-border bg-muted/40 px-4 py-3",children:[
@@ -111,7 +114,7 @@ function fV({go:e}){
                 b.jsxs("div",{children:[
                   b.jsx("div",{className:"text-[10px] font-bold text-muted-foreground",children:"الشرح النظامي"}),
                   b.jsx("p",{className:"mt-1 text-[12.5px] leading-[1.95] text-foreground/90",children:C.explain})
-                ]}),
+                ]}),C.quotes&&C.quotes.length>0&&b.jsxs("div",{children:[b.jsx("div",{className:"text-[10px] font-bold text-muted-foreground",children:"النص النظامي المُقتبَس"}),b.jsx("div",{className:"mt-1.5 space-y-2",children:C.quotes.map((Q,qi)=>b.jsxs("div",{className:"rounded-lg border-r-2 border-accent/50 bg-accent/[0.04] px-3 py-2",children:[b.jsx("p",{className:"text-[12px] leading-[1.9] text-foreground/90",children:Q.text}),b.jsxs("div",{className:"mt-1 text-[10px] font-semibold text-accent",children:["— المادة ",Q.articleNo,Q.title?" — "+Q.title:""]})]},qi))})]}),
                 E.note&&b.jsx("div",{className:"rounded-lg border border-gold/40 bg-gold/8 px-3 py-2",children:b.jsx("p",{className:"text-[11.5px] leading-[1.85] text-foreground/85",children:E.note})}),
                 b.jsxs("div",{children:[
                   b.jsx("div",{className:"text-[10px] font-bold text-muted-foreground",children:"المادة النظامية"}),
