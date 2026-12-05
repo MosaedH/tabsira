@@ -1,62 +1,88 @@
-// مساعد تبصرة العمالي — وسيط Claude مؤرَّض على نصوص نظام العمل السعودي.
-// المفتاح يبقى سرًّا على خادم Netlify (ANTHROPIC_API_KEY) ولا يظهر في الواجهة إطلاقًا.
+// مساعد تبصرة العمالي — وسيط Claude مؤرَّض، تفاعلي، ومراعٍ لتاريخ الواقعة.
+// المفتاح يبقى سرًّا على خادم Netlify/Vercel (ANTHROPIC_API_KEY) ولا يظهر في الواجهة إطلاقًا.
 "use strict";
 
 const { ALLOWED, BY_NO } = require("./lib/corpus.js");
 const { pick } = require("./lib/retrieve.js");
+const { EFFECTIVE_LABEL } = require("./lib/versions.js");
+const { callClaudeTool } = require("./lib/anthropic.js");
+const { check: rateCheck } = require("./lib/ratelimit.js");
 
 // تطبيع للتحقق من أن الاقتباس نصٌّ فعلي من المادة (يتجاهل الحركات والمسافات وعلامات الترقيم)
 const normQ = (s) =>
   (s || "")
-    .replace(/[ً-ٰٟـ]/g, "")
+    .replace(/[ً-ٰٟـ]/g, "")
     .replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه")
     .replace(/[^ء-ي0-9a-zA-Z]/g, "");
-const { callClaudeTool } = require("./lib/anthropic.js");
-const { check: rateCheck } = require("./lib/ratelimit.js");
 
 const SYSTEM_PREFIX = `أنت «مساعد تبصرة»، مساعد توعية بحقوق العمل في المملكة العربية السعودية للقطاع الخاص.
 تُجيب بالعربية الفصحى المبسطة، باعتماد حصري على «نصوص نظام العمل» المرفقة أدناه، ولا تستعمل أي معرفة خارجها.
 
-قواعد صارمة:
-- لا تذكر حكمًا إلا وله سند في النصوص المرفقة، واذكر رقم المادة الذي استندت إليه في حقل articles.
-- إن كان السؤال خارج نطاق النصوص المرفقة، أو لا يمكن الإجابة عنه منها، فاجعل short = "هذا السؤال خارج نطاق النصوص المتاحة لي"، واترك articles فارغة، واشرح في explain أنك تلتزم بنصوص نظام العمل فقط، واقترح إعادة صياغة السؤال.
-- لا تخترع أرقام مواد ولا تخلط بأنظمة دول أخرى. لا تقدّم استشارة قانونية ملزمة؛ هذه توعية وتقدير أولي.
-- ميّز بين العقد محدد المدة وغير محدد المدة عند الحاجة، وطبّق الأحكام الخاصة بكل نوع.
-- النصوص المعنونة بـ【اللائحة التنفيذية】 تفصّل مواد النظام؛ استعن بها في الشرح، لكن ضع في حقل articles رقم مادة **النظام** فقط (لا أرقام اللائحة)، ويمكنك ذكر «وتفصّلها اللائحة التنفيذية» في الشرح.
-- في حقل quotes: انسخ حرفيًا الجملة أو الفقرة التي استندت إليها من نص **مادة النظام** المذكورة (كما وردت تمامًا دون إعادة صياغة)، وحدّد رقم مادتها. اقتبس فقط ما ورد نصًّا في المواد المعطاة.
+منهج التفاعل (مهم جدًّا):
+- لا تُصدر حكمًا قانونيًّا قبل اكتمال وقائع الحالة. الوقائع الأساسية غالبًا: نوع العقد (محدد/غير محدد)،
+  من أنهى العلاقة ولماذا، التواريخ — وأهمها **تاريخ الواقعة** — وتفاصيل الأجر، وجنسية العامل، وما يتصل بالسؤال.
+- إذا كانت المعطيات ناقصة أو تحتمل أكثر من حكم، فاجعل status = "need_info" واطرح في questions أسئلة
+  محددة وقصيرة (٢ إلى ٤) لجمع الناقص. لا تُخمّن ولا تُصدر حكمًا في هذه الحالة.
+- لا تُصدر حكمًا (status = "answer") إلا عندما تكفي الوقائع لإجابة دقيقة.
+
+مراعاة تاريخ الواقعة (جوهري للدقة):
+- تعديلات المرسوم م/44 نافذة من ${EFFECTIVE_LABEL}. المواد المعدَّلة تُعرض لك بنسختين: «النص قبل»
+  و«النص النافذ من 2025-02-19». **طبّق النسخة السارية وقت الواقعة**، لا بالضرورة الحالية.
+- إن كانت الواقعة قبل 2025-02-19 ولم يتوفّر «النص قبل» لمادة معدَّلة، فنبّه المستخدم صراحة أن حكم تلك
+  المادة تغيّر في ذلك التاريخ وأن التحقق لازم، ولا تفترض النص الجديد على واقعة سابقة.
+- إن لم يُذكر تاريخ الواقعة وكان الحكم قد يختلف زمنيًّا، فاطلبه ضمن need_info.
+
+قواعد الإجابة (عند status = "answer"):
+- لا تذكر حكمًا إلا وله سند في النصوص المرفقة، واذكر رقم مادة **النظام** في articles (لا أرقام اللائحة).
+- النصوص المعنونة بـ【اللائحة التنفيذية】 تفصّل النظام؛ استعن بها في الشرح واذكر «وتفصّلها اللائحة التنفيذية».
+- في quotes: انسخ حرفيًّا الجملة التي استندت إليها من نص مادة النظام المعطى (دون إعادة صياغة).
+- إن كان السؤال خارج نطاق النصوص، فاجعل short = "هذا السؤال خارج نطاق النصوص المتاحة لي" و articles فارغة.
+- لا تقدّم استشارة قانونية ملزمة؛ هذه توعية وتقدير أولي.
 
 نصوص نظام العمل ولائحته التنفيذية المتاحة لك:
 `;
 
 const TOOL = {
   name: "return_answer",
-  description: "إرجاع إجابة منظّمة مؤرَّضة على نصوص نظام العمل.",
-  strict: true,
+  description: "إمّا طلب معلومات إضافية (need_info) أو إجابة منظّمة (answer).",
   input_schema: {
     type: "object",
-    additionalProperties: false,
     properties: {
-      short: { type: "string", description: "خلاصة سطر أو سطرين." },
-      explain: { type: "string", description: "شرح نظامي موجز يذكر المواد." },
-      articles: { type: "array", items: { type: "string" }, description: "أرقام المواد كنصوص، مثل [\"75\",\"76\"]." },
-      steps: { type: "array", items: { type: "string" }, description: "خطوات عملية موجزة، من ١ إلى ٤." },
+      status: { type: "string", enum: ["need_info", "answer"], description: "need_info إذا كانت الوقائع ناقصة، وإلا answer." },
+      clarify: { type: "string", description: "عند need_info: جملة تمهيدية تشرح لماذا تحتاج تفاصيل." },
+      questions: { type: "array", items: { type: "string" }, description: "عند need_info: أسئلة محددة قصيرة (2-4) لجمع الناقص." },
+      short: { type: "string", description: "عند answer: خلاصة سطر أو سطرين." },
+      explain: { type: "string", description: "عند answer: شرح نظامي يذكر المواد وتاريخ النفاذ عند اللزوم." },
+      articles: { type: "array", items: { type: "string" }, description: "عند answer: أرقام مواد النظام." },
+      steps: { type: "array", items: { type: "string" }, description: "عند answer: خطوات عملية موجزة." },
       quotes: {
         type: "array",
-        description: "اقتباسات حرفية من نص المواد التي استندت إليها. انسخ الجملة أو الفقرة كما هي من نص المادة المعطى، دون تعديل أو اختصار بالحذف الجزئي.",
+        description: "عند answer: اقتباسات حرفية من نص المواد المستنَد إليها.",
         items: {
           type: "object",
-          additionalProperties: false,
           properties: {
-            articleNo: { type: "string", description: "رقم مادة النظام التي اقتُبست منها (من articles)." },
-            text: { type: "string", description: "النص الحرفي المقتبس من تلك المادة." },
+            articleNo: { type: "string" },
+            text: { type: "string" },
           },
           required: ["articleNo", "text"],
         },
       },
     },
-    required: ["short", "explain", "articles", "steps", "quotes"],
+    required: ["status"],
   },
 };
+
+// يبني نص المحادثة من messages ([{role:"user"|"bot", text}]) أو من question مفرد
+function buildTranscript(body) {
+  if (Array.isArray(body.messages) && body.messages.length) {
+    return body.messages
+      .filter((m) => m && m.text)
+      .map((m) => `${m.role === "user" ? "المستخدم" : "المساعد"}: ${String(m.text).slice(0, 1500)}`)
+      .join("\n")
+      .slice(0, 8000);
+  }
+  return "المستخدم: " + (body.question || "").toString().slice(0, 1000);
+}
 
 exports.handler = async (event) => {
   const H = { "Content-Type": "application/json; charset=utf-8" };
@@ -71,29 +97,44 @@ exports.handler = async (event) => {
   if (!KEY)
     return { statusCode: 500, headers: H, body: JSON.stringify({ error: "لم يُضبط مفتاح ANTHROPIC_API_KEY على الخادم." }) };
 
-  let question = "";
-  try { question = (JSON.parse(event.body || "{}").question || "").toString().slice(0, 1000).trim(); }
+  let body;
+  try { body = JSON.parse(event.body || "{}"); }
   catch { return { statusCode: 400, headers: H, body: JSON.stringify({ error: "bad json" }) }; }
-  if (question.length < 3)
+
+  const transcript = buildTranscript(body);
+  if (transcript.replace(/^المستخدم:\s*/, "").trim().length < 3)
     return { statusCode: 400, headers: H, body: JSON.stringify({ error: "السؤال قصير جدًا." }) };
 
-  const { text: corpus } = pick(question, { k: 22 });
+  // الاسترجاع بكامل المحادثة + عرض نسختي المواد المعدَّلة (قبل/بعد) لمراعاة تاريخ الواقعة
+  const { text: corpus } = pick(transcript, { k: 30, temporal: true });
   const res = await callClaudeTool({
     apiKey: KEY,
     model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5",
     system: SYSTEM_PREFIX + corpus,
-    userText: question,
+    userText: "هذه المحادثة حتى الآن. طبّق المنهج: استفسر إن نقصت الوقائع، وإلا أجب.\n\n" + transcript,
     tool: TOOL,
-    maxTokens: 1024,
+    maxTokens: 1300,
   });
 
   if (!res.ok)
     return { statusCode: 502, headers: H, body: JSON.stringify({ error: "تعذّر الوصول إلى خدمة الذكاء الاصطناعي.", detail: res.detail }) };
 
-  const out = res.data;
-  const articles = Array.isArray(out.articles) ? out.articles.map(String).filter((a) => ALLOWED.has(a)) : [];
+  const out = res.data || {};
 
-  // تحقّق من الاقتباسات: يبقى فقط ما هو نصٌّ حرفي فعلي من نص المادة المذكورة (منع الاختلاق)
+  if (out.status === "need_info") {
+    const questions = Array.isArray(out.questions) ? out.questions.map(String).filter(Boolean).slice(0, 4) : [];
+    return {
+      statusCode: 200,
+      headers: H,
+      body: JSON.stringify({
+        status: "need_info",
+        clarify: (out.clarify || "أحتاج بعض التفاصيل لأجيبك بدقّة:").toString(),
+        questions: questions.length ? questions : ["هل يمكن توضيح تفاصيل الحالة أكثر؟"],
+      }),
+    };
+  }
+
+  const articles = Array.isArray(out.articles) ? out.articles.map(String).filter((a) => ALLOWED.has(a)) : [];
   const quotes = [];
   const seen = new Set();
   for (const q of Array.isArray(out.quotes) ? out.quotes : []) {
@@ -107,12 +148,16 @@ exports.handler = async (event) => {
     }
   }
 
-  const body = {
-    short: (out.short || "").toString(),
-    explain: (out.explain || "").toString(),
-    articles,
-    steps: Array.isArray(out.steps) ? out.steps.map(String).slice(0, 6) : [],
-    quotes: quotes.slice(0, 4),
+  return {
+    statusCode: 200,
+    headers: H,
+    body: JSON.stringify({
+      status: "answer",
+      short: (out.short || "").toString(),
+      explain: (out.explain || "").toString(),
+      articles,
+      steps: Array.isArray(out.steps) ? out.steps.map(String).slice(0, 6) : [],
+      quotes: quotes.slice(0, 4),
+    }),
   };
-  return { statusCode: 200, headers: H, body: JSON.stringify(body) };
 };

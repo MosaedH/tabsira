@@ -3,6 +3,18 @@
 "use strict";
 
 const { ARTICLES, REG } = require("./corpus.js");
+const { AMENDED, beforeText, EFFECTIVE, EFFECTIVE_LABEL } = require("./versions.js");
+
+// مرادفات لزيادة تغطية الاسترجاع (تُضاف لكلمات الاستعلام بعد التطبيع)
+const SYN = {
+  "راتب": ["اجر"], "راتبي": ["اجر"], "اجري": ["اجر"], "مرتب": ["اجر"],
+  "فصل": ["انهاء", "فسخ"], "فصلني": ["انهاء"], "طردني": ["انهاء"], "طرد": ["انهاء"],
+  "استقاله": ["ترك العمل", "انهاء"], "استقلت": ["استقاله"],
+  "منعني": ["منع", "حضر"], "منعه": ["منع"], "عطلني": ["منع"], "اوقفني": ["منع"],
+  "حضرت": ["حضر"], "مستعد": ["حضر"],
+  "اجازه": ["اجازه سنويه"], "تجربه": ["فتره تجربه"], "اضافي": ["ساعات اضافيه"],
+  "مكافاه": ["مكافاه نهايه الخدمه"], "اصابه": ["اصابه عمل"], "وضع": ["ولاده", "امومه"],
+};
 
 function norm(s) {
   return (s || "")
@@ -28,14 +40,29 @@ const REG_IDX = (REG || []).map((a) => ({ a, txt: " " + norm(a.title + " " + a.t
 const IDX = LAW_IDX.concat(REG_IDX);
 const label = (a, isReg) => (isReg ? `【اللائحة التنفيذية — المادة (${a.no.replace("ل-", "")})】` : `【المادة ${a.no} — ${a.title}】`);
 
+// كتلة نص المادة. عند temporal=true وكون المادة معدَّلة بـم/44، تُعرض النسختان (قبل/بعد) ليطبّق
+// النموذج النسخة السارية وقت الواقعة.
+function blockFor(a, reg, temporal) {
+  if (!reg && temporal && AMENDED.has(a.no)) {
+    const before = beforeText(a.no);
+    const beforeLine = before
+      ? `◀ النص الساري قبل ${EFFECTIVE}:\n${before}`
+      : `◀ النص قبل ${EFFECTIVE}: (غير متوفر هنا — إن كانت الواقعة قبل هذا التاريخ فنبّه المستخدم أن حكم هذه المادة تغيّر، ولا تفترض النص الجديد على واقعة سابقة.)`;
+    return `${label(a, reg)} — عُدّلت بموجب م/44 النافذ ${EFFECTIVE_LABEL}:\n${beforeLine}\n▶ النص النافذ من ${EFFECTIVE}:\n${a.text}`;
+  }
+  return `${label(a, reg)}\n${a.text}`;
+}
+
 /**
  * @param {string} query
- * @param {{k?:number, must?:string[]}} opts  must = أرقام مواد تُدرَج دائمًا
+ * @param {{k?:number, must?:string[], temporal?:boolean}} opts  must = أرقام مواد تُدرَج دائمًا
  * @returns {{text:string, nos:string[]}}
  */
-function pick(query, { k = 24, must = [] } = {}) {
+function pick(query, { k = 24, must = [], temporal = false } = {}) {
   const qn = norm(query);
-  const qtok = [...new Set(qn.split(/\s+/).filter((w) => w.length >= 3 && !STOP.has(w)))];
+  let qtok = [...new Set(qn.split(/\s+/).filter((w) => w.length >= 3 && !STOP.has(w)))];
+  for (const w of [...qtok]) if (SYN[w]) for (const s of SYN[w]) qtok.push(...norm(s).split(/\s+/));
+  qtok = [...new Set(qtok)];
   const nums = query.match(/\d{1,3}/g) || [];
   const scored = IDX.map(({ a, txt, title, reg }) => {
     let s = 0;
@@ -56,7 +83,7 @@ function pick(query, { k = 24, must = [] } = {}) {
     if (s > 0) chosen.set(a.no, { a, reg });
   }
   const arr = [...chosen.values()];
-  const text = arr.map(({ a, reg }) => `${label(a, reg)}\n${a.text}`).join("\n\n");
+  const text = arr.map(({ a, reg }) => blockFor(a, reg, temporal)).join("\n\n");
   return { text, nos: arr.map(({ a }) => a.no) };
 }
 
