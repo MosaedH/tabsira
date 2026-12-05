@@ -5,6 +5,7 @@
 const { ALLOWED } = require("./lib/corpus.js");
 const { pick } = require("./lib/retrieve.js");
 const { callClaudeTool } = require("./lib/anthropic.js");
+const { check: rateCheck } = require("./lib/ratelimit.js");
 
 const SYSTEM_PREFIX = `أنت «مساعد تبصرة»، مساعد توعية بحقوق العمل في المملكة العربية السعودية للقطاع الخاص.
 تُجيب بالعربية الفصحى المبسطة، باعتماد حصري على «نصوص نظام العمل» المرفقة أدناه، ولا تستعمل أي معرفة خارجها.
@@ -40,6 +41,10 @@ exports.handler = async (event) => {
   const H = { "Content-Type": "application/json; charset=utf-8" };
   if (event.httpMethod !== "POST")
     return { statusCode: 405, headers: H, body: JSON.stringify({ error: "method" }) };
+
+  const rl = rateCheck(event);
+  if (!rl.ok)
+    return { statusCode: 429, headers: rl.retryAfter ? { ...H, "Retry-After": String(rl.retryAfter) } : H, body: JSON.stringify({ error: rl.reason }) };
 
   const KEY = process.env.ANTHROPIC_API_KEY;
   if (!KEY)

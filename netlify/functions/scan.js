@@ -5,6 +5,7 @@
 const { ALLOWED } = require("./lib/corpus.js");
 const { pick, CORE } = require("./lib/retrieve.js");
 const { callClaudeTool } = require("./lib/anthropic.js");
+const { check: rateCheck } = require("./lib/ratelimit.js");
 
 const SYSTEM_PREFIX = `أنت مدقّق عقود عمل في القطاع الخاص بالمملكة العربية السعودية. تحلّل نص عقد عمل وتكشف
 مخالفاته لنظام العمل، معتمدًا حصريًا على «نصوص نظام العمل» المرفقة أدناه. لا تستعمل أي معرفة خارجها.
@@ -69,6 +70,10 @@ exports.handler = async (event) => {
   const H = { "Content-Type": "application/json; charset=utf-8" };
   if (event.httpMethod !== "POST")
     return { statusCode: 405, headers: H, body: JSON.stringify({ error: "method" }) };
+
+  const rl = rateCheck(event);
+  if (!rl.ok)
+    return { statusCode: 429, headers: rl.retryAfter ? { ...H, "Retry-After": String(rl.retryAfter) } : H, body: JSON.stringify({ error: rl.reason }) };
 
   const KEY = process.env.ANTHROPIC_API_KEY;
   if (!KEY)
