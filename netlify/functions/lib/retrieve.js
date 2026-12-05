@@ -2,7 +2,7 @@
 // رغم اتساع القاعدة إلى كامل النظام. تقييم بتطابق الكلمات بعد التطبيع العربي.
 "use strict";
 
-const { ARTICLES } = require("./corpus.js");
+const { ARTICLES, REG } = require("./corpus.js");
 
 function norm(s) {
   return (s || "")
@@ -23,7 +23,10 @@ const STOP = new Set(
     .map(norm)
 );
 
-const IDX = ARTICLES.map((a) => ({ a, txt: " " + norm(a.title + " " + a.text) + " ", title: norm(a.title) }));
+const LAW_IDX = ARTICLES.map((a) => ({ a, txt: " " + norm(a.title + " " + a.text) + " ", title: norm(a.title), reg: false }));
+const REG_IDX = (REG || []).map((a) => ({ a, txt: " " + norm(a.title + " " + a.text) + " ", title: norm(a.title), reg: true }));
+const IDX = LAW_IDX.concat(REG_IDX);
+const label = (a, isReg) => (isReg ? `【اللائحة التنفيذية — المادة (${a.no.replace("ل-", "")})】` : `【المادة ${a.no} — ${a.title}】`);
 
 /**
  * @param {string} query
@@ -34,26 +37,27 @@ function pick(query, { k = 24, must = [] } = {}) {
   const qn = norm(query);
   const qtok = [...new Set(qn.split(/\s+/).filter((w) => w.length >= 3 && !STOP.has(w)))];
   const nums = query.match(/\d{1,3}/g) || [];
-  const scored = IDX.map(({ a, txt, title }) => {
+  const scored = IDX.map(({ a, txt, title, reg }) => {
     let s = 0;
     for (const w of qtok) if (txt.includes(" " + w) || txt.includes(w)) s += title.includes(w) ? 3 : 1;
-    if (nums.includes(String(a.no).replace(/\D/g, ""))) s += 25;
-    return { a, s };
+    if (!reg && nums.includes(String(a.no).replace(/\D/g, ""))) s += 25;
+    if (reg) s = s * 0.85; // ترجيح طفيف للنظام على اللائحة عند التساوي
+    return { a, s, reg };
   });
   scored.sort((x, y) => y.s - x.s);
 
   const chosen = new Map();
   for (const no of must) {
     const f = ARTICLES.find((a) => a.no === no);
-    if (f) chosen.set(no, f);
+    if (f) chosen.set(no, { a: f, reg: false });
   }
-  for (const { a, s } of scored) {
+  for (const { a, s, reg } of scored) {
     if (chosen.size >= k) break;
-    if (s > 0) chosen.set(a.no, a);
+    if (s > 0) chosen.set(a.no, { a, reg });
   }
   const arr = [...chosen.values()];
-  const text = arr.map((a) => `【المادة ${a.no} — ${a.title}】\n${a.text}`).join("\n\n");
-  return { text, nos: arr.map((a) => a.no) };
+  const text = arr.map(({ a, reg }) => `${label(a, reg)}\n${a.text}`).join("\n\n");
+  return { text, nos: arr.map(({ a }) => a.no) };
 }
 
 // مجموعة أساسية لأحكام علاقة العمل، تُدرج دائمًا في فحص العقود
