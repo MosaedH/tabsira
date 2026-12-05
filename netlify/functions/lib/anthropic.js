@@ -8,13 +8,14 @@ const ENDPOINT = "https://api.anthropic.com/v1/messages";
  * يستدعي Claude ويُعيد كائن input الخاص بأداة مُلزَمة (JSON منظّم).
  * @returns {Promise<{ok:boolean, data?:object, status?:number, detail?:string}>}
  */
-async function callClaudeTool({ apiKey, model, system, userText, tool, maxTokens }) {
+async function callClaudeTool({ apiKey, model, system, userText, userContent, tool, maxTokens }) {
   const payload = {
     model,
     max_tokens: maxTokens || 1500,
     // نظام ثابت (تعليمات + نصوص المواد) مع تخزين مؤقت لخفض الكلفة والزمن على النداءات المتتابعة
     system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-    messages: [{ role: "user", content: userText }],
+    // userContent (مصفوفة كتل: مستند PDF + نص) عند وجوده، وإلا نص عادي
+    messages: [{ role: "user", content: userContent || userText }],
     tools: [tool],
     tool_choice: { type: "tool", name: tool.name },
     thinking: { type: "disabled" },

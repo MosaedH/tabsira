@@ -79,21 +79,44 @@ exports.handler = async (event) => {
   if (!KEY)
     return { statusCode: 500, headers: H, body: JSON.stringify({ error: "لم يُضبط مفتاح ANTHROPIC_API_KEY على الخادم." }) };
 
-  let text = "";
-  try { text = (JSON.parse(event.body || "{}").text || "").toString().slice(0, 20000).trim(); }
-  catch { return { statusCode: 400, headers: H, body: JSON.stringify({ error: "bad json" }) }; }
-  if (text.length < 60)
-    return { statusCode: 400, headers: H, body: JSON.stringify({ error: "النص قصير جدًا لفحصه." }) };
+  let text = "", pdf = "";
+  try {
+    const b = JSON.parse(event.body || "{}");
+    text = (b.text || "").toString().slice(0, 20000).trim();
+    pdf = (b.pdf || "").toString();
+  } catch { return { statusCode: 400, headers: H, body: JSON.stringify({ error: "bad json" }) }; }
 
-  const { text: corpus } = pick(text, { k: 46, must: CORE });
-  const res = await callClaudeTool({
-    apiKey: KEY,
-    model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5",
-    system: SYSTEM_PREFIX + corpus,
-    userText: "حلّل عقد العمل التالي وأعِد النتيجة عبر الأداة:\n\n" + text,
-    tool: TOOL,
-    maxTokens: 4096,
-  });
+  const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5";
+  let res;
+  if (pdf) {
+    // مسار PDF: يُمرَّر الملف إلى Claude كمستند (يقرأ PDF أصلًا). التأريض على المجموعة الأساسية.
+    if (pdf.length > 9_000_000)
+      return { statusCode: 413, headers: H, body: JSON.stringify({ error: "حجم ملف PDF كبير جدًا (الحد ~٦ ميجابايت)." }) };
+    const { text: corpus } = pick("", { k: 42, must: CORE });
+    res = await callClaudeTool({
+      apiKey: KEY,
+      model: MODEL,
+      system: SYSTEM_PREFIX + corpus,
+      userContent: [
+        { type: "document", source: { type: "base64", media_type: "application/pdf", data: pdf } },
+        { type: "text", text: "حلّل عقد العمل المرفق (ملف PDF) وأعِد النتيجة عبر الأداة." },
+      ],
+      tool: TOOL,
+      maxTokens: 4096,
+    });
+  } else {
+    if (text.length < 60)
+      return { statusCode: 400, headers: H, body: JSON.stringify({ error: "النص قصير جدًا لفحصه." }) };
+    const { text: corpus } = pick(text, { k: 46, must: CORE });
+    res = await callClaudeTool({
+      apiKey: KEY,
+      model: MODEL,
+      system: SYSTEM_PREFIX + corpus,
+      userText: "حلّل عقد العمل التالي وأعِد النتيجة عبر الأداة:\n\n" + text,
+      tool: TOOL,
+      maxTokens: 4096,
+    });
+  }
 
   if (!res.ok)
     return { statusCode: 502, headers: H, body: JSON.stringify({ error: "تعذّر الوصول إلى خدمة الذكاء الاصطناعي.", detail: res.detail }) };
