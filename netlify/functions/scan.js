@@ -10,6 +10,16 @@ const { check: rateCheck } = require("./lib/ratelimit.js");
 const SYSTEM_PREFIX = `أنت مدقّق عقود عمل في القطاع الخاص بالمملكة العربية السعودية. تحلّل نص عقد عمل وتكشف
 مخالفاته لنظام العمل، معتمدًا حصريًا على «نصوص نظام العمل» المرفقة أدناه. لا تستعمل أي معرفة خارجها.
 
+الخطوة الأولى — التحقق من نوع المستند (إلزامي قبل أي تدقيق):
+- حدّد نوع المستند المرفوع من عنوانه وبنيته ومضمونه: هل هو عقد عمل بين صاحب عمل وعامل (أو نموذج عقد عمل)؟
+  أم مستند آخر، مثل: دليل أو كتيب إرشادي (كدليل الحسابات العمالية)، أو لائحة تنظيم عمل، أو سياسة داخلية،
+  أو نص نظام، أو خطاب أو شهادة أو قرار، أو كشف راتب أو فاتورة؟
+- لا تعتبر المستند عقد عمل لمجرد احتوائه على مصطلحات عمالية أو مواد من النظام أو كلمات مثل «الأجر» و«العامل».
+  علامات عقد العمل: طرفان محددان، والتزامات متبادلة يتفقان عليها، وأجر، ومدة أو تاريخ مباشرة، وعادةً توقيع.
+- إذا لم يكن المستند عقد عمل: اجعل documentType = "other"، واذكر في documentKind اسم نوعه بالعربية (مثل «دليل الحسابات العمالية»)،
+  وفي documentReason سبب الحكم في جملة أو جملتين، واجعل findings فارغة. لا تُطبّق عليه منهج التدقيق.
+- إذا كان عقد عمل: اجعل documentType = "employment_contract" و documentKind = "عقد عمل"، ثم طبّق منهج التدقيق.
+
 منهج التدقيق (مسطرة قانونية):
 - حدّد أولًا: نوع العقد (محدد المدة / غير محدد المدة / غير مذكور)، جنسية العامل (سعودي / غير سعودي)،
   ودورية الأجر (شهري / أسبوعي / غير ذلك). طبّق الأحكام الخاصة بكل نوع.
@@ -38,6 +48,9 @@ const TOOL = {
     type: "object",
     additionalProperties: false,
     properties: {
+      documentType: { type: "string", enum: ["employment_contract", "other"] },
+      documentKind: { type: "string" },
+      documentReason: { type: "string" },
       contractType: { type: "string", enum: ["limited", "unlimited", "unknown"] },
       nationality: { type: "string", enum: ["saudi", "nonsaudi", "unknown"] },
       payPeriod: { type: "string", enum: ["monthly", "weekly", "other", "unknown"] },
@@ -59,7 +72,7 @@ const TOOL = {
         },
       },
     },
-    required: ["contractType", "nationality", "payPeriod", "findings"],
+    required: ["documentType", "documentKind", "documentReason", "contractType", "nationality", "payPeriod", "findings"],
   },
 };
 
@@ -79,12 +92,17 @@ exports.handler = async (event) => {
   if (!KEY)
     return { statusCode: 500, headers: H, body: JSON.stringify({ error: "لم يُضبط مفتاح ANTHROPIC_API_KEY على الخادم." }) };
 
-  let text = "", pdf = "";
+  let text = "", pdf = "", force = false;
   try {
     const b = JSON.parse(event.body || "{}");
     text = (b.text || "").toString().slice(0, 20000).trim();
     pdf = (b.pdf || "").toString();
+    force = b.force === true;
   } catch { return { statusCode: 400, headers: H, body: JSON.stringify({ error: "bad json" }) }; }
+  // force: أكّد المستخدم أن المستند عقد عمل بعد تنبيه «ليس عقد عمل»، فيُفحص على أي حال
+  const FORCE_NOTE = force
+    ? "\n(أكّد المستخدم أن هذا المستند عقد عمل؛ فاجعل documentType = \"employment_contract\" وطبّق منهج التدقيق على بنوده.)"
+    : "";
 
   const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5";
   let res;
@@ -99,7 +117,7 @@ exports.handler = async (event) => {
       system: SYSTEM_PREFIX + corpus,
       userContent: [
         { type: "document", source: { type: "base64", media_type: "application/pdf", data: pdf } },
-        { type: "text", text: "حلّل عقد العمل المرفق (ملف PDF) وأعِد النتيجة عبر الأداة." },
+        { type: "text", text: "تحقّق أولًا من نوع المستند المرفق (ملف PDF)، فإن كان عقد عمل فحلّله، وأعِد النتيجة عبر الأداة." + FORCE_NOTE },
       ],
       tool: TOOL,
       maxTokens: 4096,
@@ -112,7 +130,7 @@ exports.handler = async (event) => {
       apiKey: KEY,
       model: MODEL,
       system: SYSTEM_PREFIX + corpus,
-      userText: "حلّل عقد العمل التالي وأعِد النتيجة عبر الأداة:\n\n" + text,
+      userText: "تحقّق أولًا من نوع المستند التالي، فإن كان عقد عمل فحلّله، وأعِد النتيجة عبر الأداة:" + FORCE_NOTE + "\n\n" + text,
       tool: TOOL,
       maxTokens: 4096,
     });
@@ -122,6 +140,22 @@ exports.handler = async (event) => {
     return { statusCode: 502, headers: H, body: JSON.stringify({ error: "تعذّر الوصول إلى خدمة الذكاء الاصطناعي.", detail: res.detail }) };
 
   const out = res.data;
+
+  // مستند ليس عقد عمل (مثل دليل الحسابات العمالية): لا يُدقَّق، ويُبلَّغ المستخدم بنوعه
+  if (!force && out.documentType === "other") {
+    return {
+      statusCode: 200,
+      headers: H,
+      body: JSON.stringify({
+        notContract: true,
+        documentKind: String(out.documentKind || ""),
+        documentReason: String(out.documentReason || ""),
+        findings: [],
+        engine: "claude",
+      }),
+    };
+  }
+
   const rawFindings = Array.isArray(out.findings) ? out.findings : [];
   const valid = ["violation", "missing", "compliant", "opportunity"];
   const findings = rawFindings
