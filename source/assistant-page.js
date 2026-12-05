@@ -47,7 +47,7 @@ function fV({go:e}){
   const sendFree=async()=>{
     const q=input.trim();
     if(busy||q.length<3)return;
-    const hist=msgs.filter(M=>M.id!=="w"&&(M.role==="user"||M.kind==="answer"||M.kind==="ask"||M.kind==="text")).map(M=>({role:M.role==="user"?"user":"bot",text:M.role==="user"?M.text:(M.kind==="answer"?((M.qa&&M.qa.short)||""):M.kind==="ask"?((M.clarify||"")+" "+((M.questions||[]).join(" | "))):(M.text||""))}));
+    const hist=msgs.filter(M=>M.id!=="w"&&(M.role==="user"||M.kind==="answer"||M.kind==="ask"||M.kind==="text")).map(M=>({role:M.role==="user"?"user":"bot",text:M.role==="user"?M.text:(M.kind==="answer"?(((M.qa&&M.qa.short)||"")+(M.qa&&M.qa.followQuestions&&M.qa.followQuestions.length?" | أسئلة التدقيق التي طرحتُها: "+M.qa.followQuestions.join(" | "):"")):M.kind==="ask"?((M.clarify||"")+" "+((M.questions||[]).join(" | "))):(M.text||""))}));
     hist.push({role:"user",text:q});
     setInput("");
     push({id:No(),role:"user",text:q});
@@ -59,7 +59,7 @@ function fV({go:e}){
       const d=await res.json();
       setBusy(!1);
       if(d&&d.status==="need_info"){push({id:No(),role:"bot",kind:"ask",clarify:d.clarify||"",questions:Array.isArray(d.questions)?d.questions:[]});}
-      else if(d&&d.short){push({id:No(),role:"bot",kind:"answer",qa:{q,short:d.short,explain:d.explain||"",articles:Array.isArray(d.articles)?d.articles:[],steps:Array.isArray(d.steps)?d.steps:[],quotes:Array.isArray(d.quotes)?d.quotes:[]}});}
+      else if(d&&d.short){push({id:No(),role:"bot",kind:"answer",qa:{q,short:d.short,explain:d.explain||"",articles:Array.isArray(d.articles)?d.articles:[],steps:Array.isArray(d.steps)?d.steps:[],quotes:Array.isArray(d.quotes)?d.quotes:[],issue:d.issue||"",rule:d.rule||"",followClarify:d.clarify||"",followQuestions:Array.isArray(d.questions)?d.questions:[]}});}
       else throw new Error("empty");
     }catch(err){
       setBusy(!1);
@@ -107,14 +107,14 @@ function fV({go:e}){
             b.jsx(jo,{className:"mt-0.5 size-6 shrink-0"}),
             b.jsxs("div",{className:"w-full max-w-[92%] overflow-hidden rounded-2xl rounded-se-md border border-border bg-card",children:[
               b.jsxs("div",{className:"border-b border-border/70 bg-accent/[0.05] px-4 py-3",children:[
-                b.jsxs("div",{className:"flex items-center gap-1.5 text-[10px] font-bold text-accent",children:[b.jsx(Bo,{className:"size-3"}),"الإجابة المختصرة"]}),
-                b.jsx("p",{className:"mt-1 text-[13px] font-semibold leading-[1.85] text-foreground",children:C.short})
+                b.jsxs("div",{className:"flex items-center gap-1.5 text-[10px] font-bold text-accent",children:[b.jsx(Bo,{className:"size-3"}),C.issue?"المسألة":"الإجابة المختصرة"]}),
+                b.jsx("p",{className:"mt-1 text-[13px] font-semibold leading-[1.85] text-foreground",children:C.issue||C.short})
               ]}),
               b.jsxs("div",{className:"space-y-3.5 px-4 py-3.5",children:[
                 b.jsxs("div",{children:[
-                  b.jsx("div",{className:"text-[10px] font-bold text-muted-foreground",children:"الشرح النظامي"}),
-                  b.jsx("p",{className:"mt-1 text-[12.5px] leading-[1.95] text-foreground/90",children:C.explain})
-                ]}),C.quotes&&C.quotes.length>0&&b.jsxs("div",{children:[b.jsx("div",{className:"text-[10px] font-bold text-muted-foreground",children:"النص النظامي المُقتبَس"}),b.jsx("div",{className:"mt-1.5 space-y-2",children:C.quotes.map((Q,qi)=>b.jsxs("div",{className:"rounded-lg border-r-2 border-accent/50 bg-accent/[0.04] px-3 py-2",children:[b.jsx("p",{className:"text-[12px] leading-[1.9] text-foreground/90",children:Q.text}),b.jsxs("div",{className:"mt-1 text-[10px] font-semibold text-accent",children:["— المادة ",Q.articleNo,Q.title?" — "+Q.title:""]})]},qi))})]}),
+                  C.issue&&C.rule&&b.jsxs("div",{className:"mb-3.5",children:[b.jsx("div",{className:"text-[10px] font-bold text-muted-foreground",children:"النظام"}),b.jsx("p",{className:"mt-1 text-[12.5px] leading-[1.95] text-foreground/90",children:C.rule})]}),C.issue&&C.quotes&&C.quotes.length>0&&b.jsx("div",{className:"mb-3.5 space-y-2",children:C.quotes.map((Q,qi)=>b.jsxs("div",{className:"rounded-lg border-r-2 border-accent/50 bg-accent/[0.04] px-3 py-2",children:[b.jsx("p",{className:"text-[12px] leading-[1.9] text-foreground/90",children:Q.text}),b.jsxs("div",{className:"mt-1 text-[10px] font-semibold text-accent",children:["— المادة ",Q.articleNo,Q.title?" — "+Q.title:""]})]},qi))}),b.jsx("div",{className:"text-[10px] font-bold text-muted-foreground",children:C.issue?"التحليل":"الشرح النظامي"}),
+                  b.jsx("p",{className:"mt-1 text-[12.5px] leading-[1.95] text-foreground/90",children:C.explain}),C.issue&&C.short&&b.jsxs("div",{className:"mt-3.5 rounded-lg border border-accent/30 bg-accent/[0.05] px-3 py-2.5",children:[b.jsx("div",{className:"text-[10px] font-bold text-accent",children:"الاستنتاج"}),b.jsx("p",{className:"mt-1 text-[12.5px] font-semibold leading-[1.9] text-foreground",children:C.short})]})
+                ]}),!C.issue&&C.quotes&&C.quotes.length>0&&b.jsxs("div",{children:[b.jsx("div",{className:"text-[10px] font-bold text-muted-foreground",children:"النص النظامي المُقتبَس"}),b.jsx("div",{className:"mt-1.5 space-y-2",children:C.quotes.map((Q,qi)=>b.jsxs("div",{className:"rounded-lg border-r-2 border-accent/50 bg-accent/[0.04] px-3 py-2",children:[b.jsx("p",{className:"text-[12px] leading-[1.9] text-foreground/90",children:Q.text}),b.jsxs("div",{className:"mt-1 text-[10px] font-semibold text-accent",children:["— المادة ",Q.articleNo,Q.title?" — "+Q.title:""]})]},qi))})]}),
                 E.note&&b.jsx("div",{className:"rounded-lg border border-gold/40 bg-gold/8 px-3 py-2",children:b.jsx("p",{className:"text-[11.5px] leading-[1.85] text-foreground/85",children:E.note})}),
                 b.jsxs("div",{children:[
                   b.jsx("div",{className:"text-[10px] font-bold text-muted-foreground",children:"المادة النظامية"}),
@@ -127,7 +127,7 @@ function fV({go:e}){
                   b.jsx("div",{className:"text-[10px] font-bold text-muted-foreground",children:"الإجراء العملي المقترح"}),
                   b.jsx("ol",{className:"mt-1.5 space-y-1.5",children:C.steps.map((A,N)=>b.jsxs("li",{className:"flex gap-2 text-[12px] leading-[1.85] text-foreground/85",children:[b.jsx("span",{className:"num mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-mist text-[9px] font-bold text-foreground/70",children:N+1}),A]},N))})
                 ]}),
-                b.jsxs("div",{className:"flex flex-wrap items-center gap-2 border-t border-border/70 pt-3",children:[
+                C.followQuestions&&C.followQuestions.length>0&&b.jsxs("div",{className:"rounded-lg border border-gold/40 bg-gold/8 px-3 py-2.5",children:[b.jsx("p",{className:"text-[12px] font-semibold leading-[1.85] text-foreground",children:C.followClarify||"لتدقيق الإجابة على حالتك، أحتاج بعض التفاصيل:"}),b.jsx("ul",{className:"mt-1.5 space-y-1",children:C.followQuestions.map((Q,qi)=>b.jsxs("li",{className:"flex gap-2 text-[12px] leading-[1.85] text-foreground/90",children:[b.jsx("span",{className:"mt-0.5 text-gold",children:"•"}),Q]},qi))}),b.jsx("p",{className:"mt-1.5 text-[11px] text-muted-foreground",children:"اكتب التفاصيل في الأسفل ليُدقّق المساعد إجابته."})]}),b.jsxs("div",{className:"flex flex-wrap items-center gap-2 border-t border-border/70 pt-3",children:[
                   b.jsxs("a",{href:Ti[ji(C.articles[0])?.source??"law"].url,target:"_blank",rel:"noreferrer",className:"inline-flex items-center gap-1 text-[10.5px] font-semibold text-accent hover:underline",children:["المصدر الرسمي",b.jsx(c0,{className:"size-3"})]}),
                   b.jsxs("button",{onClick:()=>void copy(E.id,C,E.note),className:"inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[10.5px] font-medium text-muted-foreground transition-colors hover:text-foreground",children:[copied===E.id?b.jsx(Ai,{className:"size-3"}):b.jsx(CN,{className:"size-3"}),copied===E.id?"نُسخت":"نسخ الإجابة"]}),
                   C.service==="calculator"&&b.jsxs("button",{onClick:()=>e("calculator"),className:"inline-flex items-center gap-1 rounded-md border border-accent/40 bg-accent/5 px-2 py-1 text-[10.5px] font-semibold text-accent",children:[b.jsx(as,{className:"size-3"}),"احسبها في الحاسبة"]}),
