@@ -6,13 +6,14 @@ import fs from "node:fs";
 import path from "node:path";
 
 const BASE = process.env.BASE || "https://tabsira.netlify.app";
+const PREFIX = BASE.includes("netlify") ? "/.netlify/functions" : "/api";
 const DELAY = Number(process.env.DELAY || 6000);
 const here = path.dirname(new URL(import.meta.url).pathname);
 const data = JSON.parse(fs.readFileSync(path.join(here, "cases.json"), "utf-8"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function post(fn, body) {
-  const r = await fetch(`${BASE}/.netlify/functions/${fn}`, {
+  const r = await fetch(`${BASE}${PREFIX}/${fn}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
