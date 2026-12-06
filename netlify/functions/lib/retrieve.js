@@ -16,6 +16,14 @@ const SYN = {
   "مكافاه": ["مكافاه نهايه الخدمه"], "اصابه": ["اصابه عمل"], "وضع": ["ولاده", "امومه"],
 };
 
+// تعزيز «المادة الأخص على العامة»: إن حوى الاستعلام مفاهيم مميِّزة لحكمٍ خاص، تُرفَع مادته فوق
+// المادة العامة التي قد تغلبها بوزن العنوان. صريح وقابل للتدقيق (على غرار تعزيز رقم المادة).
+// match: تُطبَّق القاعدة إن وُجد أيٌّ من any وكلُّ and في نص الاستعلام المطبَّع.
+const BOOST = [
+  // المقابل/البدل النقدي عن الإجازة غير المستعملة عند ترك العمل → م111 (لا م109 العامة «مدة الإجازة»)
+  { no: "111", any: ["نقدي", "نقديا", "مقابل", "مقابلا", "بدل", "رصيد", "لم استخدم", "لم استعمل", "غير مستخدمه", "غير مستعمله", "ترك العمل قبل"], and: ["اجاز"], w: 22 },
+];
+
 function norm(s) {
   return (s || "")
     .replace(/[ً-ٰٟـ]/g, "") // حركات + تطويل
@@ -64,10 +72,21 @@ function pick(query, { k = 24, must = [], temporal = false } = {}) {
   for (const w of [...qtok]) if (SYN[w]) for (const s of SYN[w]) qtok.push(...norm(s).split(/\s+/));
   qtok = [...new Set(qtok)];
   const nums = query.match(/\d{1,3}/g) || [];
+  const boostFor = (no) => {
+    let b = 0;
+    for (const r of BOOST) {
+      if (String(r.no) !== String(no)) continue;
+      const okAny = r.any.some((t) => qn.includes(norm(t)));
+      const okAnd = !r.and || r.and.every((t) => qn.includes(norm(t)));
+      if (okAny && okAnd) b += r.w;
+    }
+    return b;
+  };
   const scored = IDX.map(({ a, txt, title, reg }) => {
     let s = 0;
     for (const w of qtok) if (txt.includes(" " + w) || txt.includes(w)) s += title.includes(w) ? 3 : 1;
     if (!reg && nums.includes(String(a.no).replace(/\D/g, ""))) s += 25;
+    if (!reg) s += boostFor(a.no); // تعزيز المادة الأخص
     if (reg) s = s * 0.85; // ترجيح طفيف للنظام على اللائحة عند التساوي
     return { a, s, reg };
   });
