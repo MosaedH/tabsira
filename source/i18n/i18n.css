@@ -1,0 +1,92 @@
+/* تبصرة — أنماط طبقة اللغتين وقسم المصادر الرسمية */
+[data-tb-hide]{display:none!important}
+html[data-tb-pending] #root{visibility:hidden}
+
+/* زر اللغة */
+.tb-lang{
+  font:700 .8rem/1 "IBM Plex Mono","Tabsira Mono",ui-monospace,monospace;letter-spacing:.06em;
+  min-width:2.9rem;height:2.25rem;padding:0 .7rem;margin-inline-end:.5rem;
+  background:transparent;color:var(--tb-ink,#201A27);border:2px solid var(--tb-ink,#201A27);border-radius:0;cursor:pointer;
+  transition:background .15s,color .15s,transform .15s;
+}
+.tb-lang[lang="ar"]{font-family:"Plex Arabic","IBM Plex Sans Arabic",sans-serif;letter-spacing:0;font-size:.85rem}
+.tb-lang:hover{background:var(--tb-ink,#201A27);color:var(--tb-ivory,#F7F4ED)}
+.tb-lang:focus-visible{outline:3px solid var(--tb-gold,#C5A05C);outline-offset:2px}
+
+/* نص عربي باقٍ داخل الواجهة الإنجليزية (نص العقد، الاقتباسات) */
+html[lang="en"] [data-tb-ar]{direction:rtl;unicode-bidi:isolate;text-align:right}
+
+/* مواد نظام العمل: ملاحظة المصدر تحت النص، والنص العربي النافذ عند التعديل */
+.tb-law-note{
+  margin-top:.5rem;padding-inline-start:.55rem;border-inline-start:2px solid #C5A05C;
+  font:500 .68rem/1.55 "IBM Plex Mono","Tabsira Mono",ui-monospace,monospace;color:#201A27B3;
+}
+html[lang="en"] .tb-law-note{direction:ltr;text-align:left}
+details.tb-law-ar{margin-top:.5rem;border:1px dashed #201A2733;border-radius:.4rem;background:#201A2708}
+details.tb-law-ar>summary{
+  cursor:pointer;padding:.4rem .55rem;font:600 .68rem/1.4 "IBM Plex Mono","Tabsira Mono",ui-monospace,monospace;
+  color:#32164F;list-style:none;direction:ltr;text-align:left;
+}
+details.tb-law-ar>summary::-webkit-details-marker{display:none}
+details.tb-law-ar>summary::before{content:"▸ ";color:#C5A05C}
+details.tb-law-ar[open]>summary::before{content:"▾ "}
+details.tb-law-ar>p{margin:0;padding:.15rem .6rem .6rem;font:400 .78rem/1.95 "Plex Arabic","IBM Plex Sans Arabic",sans-serif;color:#201A27D9}
+
+
+/* نماذج العقود: الترجمة الإنجليزية تحت حقل النص */
+details.tb-sample{margin-top:.75rem;border:1px solid #201A2722;border-radius:.6rem;background:#201A2706}
+details.tb-sample>summary{
+  cursor:pointer;padding:.6rem .85rem;list-style:none;direction:ltr;text-align:left;
+  font:600 .76rem/1.4 "IBM Plex Mono","Tabsira Mono",ui-monospace,monospace;color:#32164F;
+}
+details.tb-sample>summary::-webkit-details-marker{display:none}
+details.tb-sample>summary::before{content:"\25B8  ";color:#C5A05C}
+details.tb-sample[open]>summary::before{content:"\25BE  "}
+.tb-sample-body{padding:0 .95rem .95rem;direction:ltr;text-align:left}
+.tb-sample-body p{margin:.4rem 0;font:400 .8rem/1.8 Inter,system-ui,-apple-system,sans-serif;color:#201A27D9}
+.tb-sample-body p.tb-sample-note{
+  margin:0 0 .7rem;padding-inline-start:.6rem;border-inline-start:2px solid #C5A05C;
+  font-size:.72rem;line-height:1.6;color:#201A27A6;
+}
+
+/* قسم المصادر الرسمية */
+.tb-sources{border-bottom:3px solid var(--tb-ink,#201A27);background:var(--tb-ivory,#F7F4ED);color:var(--tb-ink,#201A27)}
+.tb-sources-in{max-width:80rem;margin:0 auto;padding:3rem 1.25rem 2.75rem}
+.tb-sources-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.5rem 2rem;margin-bottom:1.5rem}
+.tb-sources-head h2{font-family:var(--font-display,serif);font-weight:900;font-size:clamp(1.9rem,4.5vw,3.2rem);line-height:1.05;margin:0}
+.tb-sources-head p{margin:0;font-size:.95rem;max-width:34rem;color:#201A27CC}
+.tb-sources-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:3px solid var(--tb-ink,#201A27)}
+.tb-sources-list li{position:relative;border-inline-start:3px solid var(--tb-ink,#201A27)}
+.tb-sources-list li:first-child{border-inline-start:0}
+.tb-sources-list a{display:flex;flex-direction:column;gap:.45rem;height:100%;padding:1.25rem 1.1rem 1.1rem;color:inherit;text-decoration:none;transition:background .15s,color .15s}
+.tb-sources-list a:hover{background:var(--tb-purple,#32164F);color:var(--tb-ivory,#F7F4ED)}
+.tb-sources-list a:focus-visible{outline:3px solid var(--tb-gold,#C5A05C);outline-offset:-3px}
+.tb-src-n{position:absolute;top:.6rem;inset-inline-end:.8rem;font:700 .8rem/1 "IBM Plex Mono","Tabsira Mono",monospace;color:var(--tb-gold,#C5A05C)}
+.tb-sources-list strong{font-size:1.02rem;font-weight:700;line-height:1.35;padding-inline-end:1.5rem}
+.tb-sources-list span{font-size:.88rem;line-height:1.7;opacity:.85}
+.tb-sources-list em{margin-top:auto;font:600 .78rem/1.2 "IBM Plex Mono","Tabsira Mono",monospace;font-style:normal;color:#7A5C24}
+.tb-sources-list a:hover em{color:var(--tb-gold,#C5A05C)}
+.tb-src-lang{
+  align-self:flex-start;margin-top:.15rem;padding:.2rem .45rem;border:1px solid currentColor;border-radius:0;
+  font:700 .6rem/1.2 "IBM Plex Mono","Tabsira Mono",monospace;letter-spacing:.08em;text-transform:uppercase;opacity:.7;
+}
+.tb-src-en{margin:1rem 0 0;font-size:.9rem;line-height:1.7;max-width:60rem}
+.tb-src-en a{color:var(--tb-purple,#32164F);font-weight:600;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+@media (max-width:900px){.tb-sources-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tb-sources-list li:nth-child(3){border-inline-start:0}
+  .tb-sources-list li:nth-child(n+3){border-top:3px solid var(--tb-ink,#201A27)}}
+@media (max-width:560px){.tb-sources-list{grid-template-columns:1fr}
+  .tb-sources-list li{border-inline-start:0}
+  .tb-sources-list li+li{border-top:3px solid var(--tb-ink,#201A27)}}
+
+/* تعديلات الاتجاه في الإنجليزي (LTR) لطبقة التصميم */
+html[dir="ltr"] main section.grid.items-center::before{left:auto!important;right:calc(50% - 50vw)!important}
+html[dir="ltr"] main section.grid.items-center::after{right:auto!important;left:calc(50% - 50vw)!important;animation-direction:reverse!important;
+  content:"Saudi Labor Law  ◆  Employment contract  ◆  Probation  ◆  Wages & overtime  ◆  Annual leave  ◆  End-of-service award  ◆  Notice period  ◆  Saudi Labor Law  ◆  Employment contract  ◆  Probation  ◆  Wages & overtime  ◆  Annual leave  ◆  End-of-service award  ◆  Notice period  ◆  "!important}
+html[lang="en"] main article.lift::after{content:counter(svc)!important}
+html[lang="en"] main section.grid > .fade-up > h1{font-size:clamp(1.9rem,4.4vw,3.6rem)!important;line-height:1.1!important;letter-spacing:-.02em!important}
+html[lang="en"] main > div > header.max-w-2xl > h1{font-size:clamp(1.85rem,4vw,3.2rem)!important;line-height:1.12!important;letter-spacing:-.02em!important}
+html[lang="en"] main section.grid > .fade-up > h1 > span{white-space:nowrap}
+html[dir="ltr"] svg.lucide-arrow-left,html[dir="ltr"] svg.lucide-chevron-left,html[dir="ltr"] svg.lucide-arrow-right,html[dir="ltr"] svg.lucide-chevron-right{transform:scaleX(-1)}
+@media (prefers-reduced-motion:reduce){.tb-lang,.tb-sources-list a{transition:none}}
+@media print{.tb-lang{display:none}}
