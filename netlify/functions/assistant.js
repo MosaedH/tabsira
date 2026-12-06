@@ -7,6 +7,7 @@ const { pick } = require("./lib/retrieve.js");
 const { EFFECTIVE_LABEL } = require("./lib/versions.js");
 const { callClaudeTool } = require("./lib/anthropic.js");
 const { check: rateCheck } = require("./lib/ratelimit.js");
+const { detectLang, arabicHints, EN_NOTE_ASSISTANT } = require("./lib/lang.js");
 
 // تطبيع للتحقق من أن الاقتباس نصٌّ فعلي من المادة (يتجاهل الحركات والمسافات وعلامات الترقيم)
 const normQ = (s) =>
@@ -201,12 +202,18 @@ exports.handler = async (event) => {
     return { statusCode: 400, headers: H, body: JSON.stringify({ error: "السؤال قصير جدًا." }) };
 
   // الاسترجاع بكامل المحادثة + عرض نسختي المواد المعدَّلة (قبل/بعد) لمراعاة تاريخ الواقعة
-  const { text: corpus } = pick(transcript, { k: 30, temporal: true });
+  // لغة الرد: لغة آخر رسالة من المستخدم (uiLang من الواجهة للحسم فقط)
+  const lastUser = Array.isArray(body.messages)
+    ? [...body.messages].reverse().find((m) => m && m.role === "user" && m.text)
+    : null;
+  const lang = detectLang(lastUser ? lastUser.text : body.question, body.uiLang);
+  const query = lang === "en" ? transcript + "\n" + arabicHints(transcript) : transcript;
+  const { text: corpus } = pick(query, { k: 30, temporal: true });
   const res = await callClaudeTool({
     apiKey: KEY,
     model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5",
     system: SYSTEM_PREFIX + corpus,
-    userText: "هذه المحادثة حتى الآن. طبّق المنهج: أجب بطريقة IRAC بحسب المعطيات المتوفرة، ثم اسأل عن الوقائع الناقصة المؤثرة إن وُجدت.\n\n" + transcript,
+    userText: (lang === "en" ? EN_NOTE_ASSISTANT : "") + "هذه المحادثة حتى الآن. طبّق المنهج: أجب بطريقة IRAC بحسب المعطيات المتوفرة، ثم اسأل عن الوقائع الناقصة المؤثرة إن وُجدت.\n\n" + transcript,
     tool: TOOL,
     maxTokens: 2000,
   });
@@ -223,8 +230,8 @@ exports.handler = async (event) => {
       headers: H,
       body: JSON.stringify({
         status: "need_info",
-        clarify: (out.clarify || "أحتاج بعض التفاصيل لأجيبك بدقّة:").toString(),
-        questions: questions.length ? questions : ["هل يمكن توضيح تفاصيل الحالة أكثر؟"],
+        clarify: (out.clarify || (lang === "en" ? "I need a few details to answer you precisely:" : "أحتاج بعض التفاصيل لأجيبك بدقّة:")).toString(),
+        questions: questions.length ? questions : [lang === "en" ? "Could you describe your situation in more detail?" : "هل يمكن توضيح تفاصيل الحالة أكثر؟"],
       }),
     };
   }

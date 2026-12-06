@@ -6,6 +6,7 @@ const { ALLOWED } = require("./lib/corpus.js");
 const { pick, CORE } = require("./lib/retrieve.js");
 const { callClaudeTool } = require("./lib/anthropic.js");
 const { check: rateCheck } = require("./lib/ratelimit.js");
+const { EN_NOTE_SCAN } = require("./lib/lang.js");
 
 const SYSTEM_PREFIX = `أنت مدقّق عقود عمل في القطاع الخاص بالمملكة العربية السعودية. تحلّل نص عقد عمل وتكشف
 مخالفاته لنظام العمل، معتمدًا حصريًا على «نصوص نظام العمل» المرفقة أدناه. لا تستعمل أي معرفة خارجها.
@@ -92,17 +93,19 @@ exports.handler = async (event) => {
   if (!KEY)
     return { statusCode: 500, headers: H, body: JSON.stringify({ error: "لم يُضبط مفتاح ANTHROPIC_API_KEY على الخادم." }) };
 
-  let text = "", pdf = "", force = false;
+  let text = "", pdf = "", force = false, uiLang = "ar";
   try {
     const b = JSON.parse(event.body || "{}");
     text = (b.text || "").toString().slice(0, 20000).trim();
     pdf = (b.pdf || "").toString();
     force = b.force === true;
+    uiLang = b.uiLang === "en" ? "en" : "ar";
   } catch { return { statusCode: 400, headers: H, body: JSON.stringify({ error: "bad json" }) }; }
   // force: أكّد المستخدم أن المستند عقد عمل بعد تنبيه «ليس عقد عمل»، فيُفحص على أي حال
   const FORCE_NOTE = force
     ? "\n(أكّد المستخدم أن هذا المستند عقد عمل؛ فاجعل documentType = \"employment_contract\" وطبّق منهج التدقيق على بنوده.)"
     : "";
+  const LANG_NOTE = uiLang === "en" ? EN_NOTE_SCAN : "";
 
   const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5";
   let res;
@@ -117,7 +120,7 @@ exports.handler = async (event) => {
       system: SYSTEM_PREFIX + corpus,
       userContent: [
         { type: "document", source: { type: "base64", media_type: "application/pdf", data: pdf } },
-        { type: "text", text: "تحقّق أولًا من نوع المستند المرفق (ملف PDF)، فإن كان عقد عمل فحلّله، وأعِد النتيجة عبر الأداة." + FORCE_NOTE },
+        { type: "text", text: "تحقّق أولًا من نوع المستند المرفق (ملف PDF)، فإن كان عقد عمل فحلّله، وأعِد النتيجة عبر الأداة." + FORCE_NOTE + LANG_NOTE },
       ],
       tool: TOOL,
       maxTokens: 4096,
@@ -130,7 +133,7 @@ exports.handler = async (event) => {
       apiKey: KEY,
       model: MODEL,
       system: SYSTEM_PREFIX + corpus,
-      userText: "تحقّق أولًا من نوع المستند التالي، فإن كان عقد عمل فحلّله، وأعِد النتيجة عبر الأداة:" + FORCE_NOTE + "\n\n" + text,
+      userText: "تحقّق أولًا من نوع المستند التالي، فإن كان عقد عمل فحلّله، وأعِد النتيجة عبر الأداة:" + FORCE_NOTE + LANG_NOTE + "\n\n" + text,
       tool: TOOL,
       maxTokens: 4096,
     });

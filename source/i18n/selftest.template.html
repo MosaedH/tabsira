@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تبصرة — اختبارات تدقيق الفحص</title>
+<style>
+/*__FONTS__*/
+  :root{--ink:#201A27;--ivory:#F7F4ED;--purple:#32164F;--gold:#C5A05C;--red:#B3261E;--green:#147D78;--line:#201A2722}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ivory);color:var(--ink);font:400 15px/1.8 "Plex Arabic",Tahoma,"Segoe UI",Arial,sans-serif}
+  .wrap{max-width:62rem;margin:0 auto;padding:2.5rem 1.25rem 4rem}
+  header{border-bottom:3px solid var(--ink);padding-bottom:1.1rem;margin-bottom:1.5rem;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.5rem 2rem}
+  h1{margin:0;font-size:clamp(1.5rem,3.4vw,2.1rem);font-weight:900;letter-spacing:-.01em}
+  .sub{margin:.35rem 0 0;color:#201A27B3;font-size:.92rem;max-width:38rem}
+  .tally{font:700 2.6rem/1 "IBM Plex Mono",ui-monospace,monospace;color:var(--purple)}
+  .tally small{display:block;font:600 .72rem/1.4 "Plex Arabic",Tahoma,Arial,sans-serif;color:#201A27A6;letter-spacing:0}
+  .bar{display:flex;gap:.6rem;flex-wrap:wrap;margin:1.2rem 0 1.6rem}
+  .chip{font:700 .72rem/1.4 "Plex Arabic",Tahoma,sans-serif;padding:.45rem .7rem;border:2px solid var(--ink)}
+  .chip.ok{border-color:var(--green);color:var(--green)}
+  .chip.bad{border-color:var(--red);color:var(--red)}
+  table{width:100%;border-collapse:collapse;border:2px solid var(--ink);background:#fff}
+  th,td{padding:.7rem .8rem;border-bottom:1px solid var(--line);text-align:right;vertical-align:top;font-size:.88rem}
+  th{background:var(--ink);color:var(--ivory);font-weight:700;font-size:.8rem}
+  tr:last-child td{border-bottom:0}
+  td.st{width:6.5rem;font-weight:700}
+  .pass{color:var(--green)}
+  .fail{color:var(--red)}
+  .why{display:block;margin-top:.3rem;color:var(--red);font-size:.78rem}
+  .meta{color:#201A27A6;font-size:.76rem;display:block;margin-top:.2rem}
+  footer{margin-top:2rem;padding-top:1rem;border-top:1px solid var(--line);color:#201A27A6;font-size:.8rem}
+  code{font-family:"IBM Plex Mono",ui-monospace,monospace;background:#201A270D;padding:.1rem .3rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>اختبارات تدقيق الفحص</h1>
+      <p class="sub">تُشغَّل على <code>checks.js</code> نفسه الذي يعمل في التطبيق: فحص بيانات المادة (٥٢)، وحذف الملاحظات المبنية على مواد موجودة، وإعادة احتساب التصنيفات. أي تعديل يكسر حالة يظهر هنا بالأحمر.</p>
+    </div>
+    <div class="tally" id="tally">—<small>حالة ناجحة</small></div>
+  </header>
+  <div class="bar" id="bar"></div>
+  <table>
+    <thead><tr><th>الحالة</th><th>النتيجة</th><th>ما رصده التدقيق</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <footer>
+    تُعاد التوليد مع الحزمة: <code>python3 apps/tabsirah/i18n/build.py</code> — المصدر <code>i18n/tests.js</code>.
+  </footer>
+</div>
+<script>/*__DATA__*/</script>
+<script>/*__CHECKS__*/</script>
+<script>/*__TESTS__*/</script>
+<script>
+(function () {
+  var C = window.TabsiraChecks;
+  C.init({ articles: window.TABSIRA_DATA.articles || [], dict: window.TABSIRA_DATA.dict || {} });
+  var out = window.TABSIRA_TESTS.map(function (t) {
+    var data = { findings: JSON.parse(JSON.stringify(t.ai || [])), counts: {}, score: 100 };
+    var res = C.refineScan(data, t.text);
+    var clauses = res.findings.map(function (f) { return f.clause; });
+    var fails = [];
+    (t.expect.clauses || []).forEach(function (c) { if (clauses.indexOf(c) < 0) fails.push("لم يرصد: " + c); });
+    (t.expect.absent || []).forEach(function (c) { if (clauses.indexOf(c) >= 0) fails.push("رصد ما يجب ألا يُرصد: " + c); });
+    if (t.expect.counts) for (var k in t.expect.counts) {
+      if (res.counts[k] !== t.expect.counts[k]) fails.push("عدد " + k + ": المتوقع " + t.expect.counts[k] + " والناتج " + res.counts[k]);
+    }
+    if (t.expect.classification) for (var c2 in t.expect.classification) {
+      var f = res.findings.filter(function (x) { return x.clause === c2; })[0];
+      if (!f || f.classification !== t.expect.classification[c2]) fails.push("تصنيف «" + c2 + "»: المتوقع " + t.expect.classification[c2]);
+    }
+    return { name: t.name, ok: fails.length === 0, fails: fails, clauses: clauses, counts: res.counts, score: res.score };
+  });
+  var pass = out.filter(function (r) { return r.ok; }).length;
+  document.getElementById("tally").innerHTML = pass + " / " + out.length + "<small>حالة ناجحة</small>";
+  document.getElementById("bar").innerHTML =
+    '<span class="chip ' + (pass === out.length ? "ok" : "bad") + '">' + (pass === out.length ? "كل الحالات ناجحة" : "فيه حالات فاشلة") + "</span>" +
+    '<span class="chip">' + out.length + " حالة</span>";
+  document.getElementById("rows").innerHTML = out.map(function (r) {
+    var c = r.counts;
+    var meta = "مخالفة " + c.violation + " · ناقص " + c.missing + " · متوافق " + c.compliant + " · فرصة " + c.opportunity + " · المؤشر " + r.score + "%";
+    var why = r.fails.length ? '<span class="why">' + r.fails.join(" — ") + "</span>" : "";
+    return "<tr><td>" + r.name + why + "</td>" +
+      '<td class="st ' + (r.ok ? "pass" : "fail") + '">' + (r.ok ? "ناجحة" : "فاشلة") + "</td>" +
+      "<td>" + (r.clauses.length ? r.clauses.join("، ") : "لا ملاحظات") + '<span class="meta">' + meta + "</span></td></tr>";
+  }).join("");
+})();
+</script>
+</body>
+</html>
