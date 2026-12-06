@@ -56,28 +56,35 @@ async function runScan() {
 
 async function runAssistant() {
   console.log("\n==================== المساعد العمالي ====================");
-  let cite = 0, citeTot = 0, oos = 0, oosTot = 0, errors = 0;
+  let cite = 0, citeTot = 0, oos = 0, oosTot = 0, ni = 0, niTot = 0, errors = 0;
   for (const c of data.assistant) {
     const { status, body } = await post("assistant", { question: c.question });
-    if (status !== 200 || (!body.short && !body.error)) { errors++; console.log(`  ${c.id.padEnd(22)} ERR ${status}`); await sleep(DELAY); continue; }
+    const isNeed = !!(body && body.status === "need_info");
+    if (status !== 200 || (!body.short && !body.error && !isNeed)) { errors++; console.log(`  ${c.id.padEnd(22)} ERR ${status}`); await sleep(DELAY); continue; }
     const arts = (body.articles || []).map(String);
-    if (c.expect_out_of_scope) {
+    if (c.expect_need_info) {
+      niTot++;
+      const ok = isNeed && Array.isArray(body.questions) && body.questions.length > 0;
+      if (ok) ni++;
+      console.log(`  ${c.id.padEnd(22)} ${ok ? "✅" : "❌"} need_info q=${(body.questions || []).length} clarify="${(body.clarify || "").slice(0, 40)}"`);
+    } else if (c.expect_out_of_scope) {
       oosTot++;
       const ok = /خارج نطاق/.test(body.short || "") && arts.length === 0;
       if (ok) oos++;
       console.log(`  ${c.id.padEnd(22)} ${ok ? "✅" : "❌"} short="${(body.short || "").slice(0, 45)}" arts=[${arts}]`);
     } else {
       citeTot++;
-      const ok = c.expect_articles.some((a) => arts.includes(a));
+      const ok = !isNeed && c.expect_articles.some((a) => arts.includes(a));
       if (ok) cite++;
-      console.log(`  ${c.id.padEnd(22)} ${ok ? "✅" : "❌"} arts=[${arts}] exp=[${c.expect_articles}]`);
+      console.log(`  ${c.id.padEnd(22)} ${ok ? "✅" : "❌"} ${isNeed ? "(سأل بدل أن يجيب) " : ""}arts=[${arts}] exp=[${c.expect_articles}]`);
     }
     await sleep(DELAY);
   }
   console.log(`\n  دقة الاستشهاد (داخل النطاق): ${cite}/${citeTot}`);
+  console.log(`  السؤال عند النقص (need_info): ${ni}/${niTot}`);
   console.log(`  حارس خارج النطاق: ${oos}/${oosTot}`);
   if (errors) console.log(`  أخطاء نداء: ${errors}`);
-  return { cite, citeTot, oos, oosTot, errors };
+  return { cite, citeTot, oos, oosTot, ni, niTot, errors };
 }
 
 console.log(`تقييم تبصرة ضد: ${BASE}  (مهلة ${DELAY}ms بين النداءات)`);
