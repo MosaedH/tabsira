@@ -4,8 +4,8 @@
 "use strict";
 
 const WINDOW_MS = 60 * 1000;
-const PER_IP_MAX = 12;   // أقصى طلبات لكل IP في الدقيقة
-const DAILY_MAX = 600;   // سقف يومي تقريبي لكل نسخة دالة
+const PER_IP_MAX = 30;   // أقصى طلبات لكل IP في الدقيقة (رُفِع من 12: جلسات التحكيم/الاختبار قد تشترك في IP واحد خلف NAT)
+const DAILY_MAX = 1500;  // سقف يومي تقريبي لكل نسخة دالة
 
 const ipHits = new Map(); // ip -> [timestamps]
 let day = new Date().toISOString().slice(0, 10);

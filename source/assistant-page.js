@@ -54,8 +54,13 @@ function fV({go:e}){
     setBusy(!0),setStep(0);
     await wait(300),setStep(1);await wait(300),setStep(2);
     try{
-      const res=await fetch((location.hostname.includes("netlify")?"/.netlify/functions/assistant":"/api/assistant"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:hist})});
-      if(!res.ok)throw new Error("http "+res.status);
+      const _EP=(location.hostname.includes("netlify")?"/.netlify/functions/assistant":"/api/assistant");
+      const _go=async()=>{const _ac=new AbortController();const _to=setTimeout(()=>_ac.abort(),60000);try{return await fetch(_EP,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:hist}),signal:_ac.signal});}finally{clearTimeout(_to);}};
+      let res=null,_abp=!1;
+      try{res=await _go();}catch(_e){_abp=!!(_e&&_e.name==="AbortError");}
+      if(!_abp&&(!res||res.status>=500)){await wait(1500);try{res=await _go();}catch(_e){_abp=!!(_e&&_e.name==="AbortError");}}
+      if(res&&res.status===429){setBusy(!1);let _m="طلبات كثيرة في وقت قصير. انتظر دقيقة ثم أعد المحاولة.";try{const _j=await res.json();if(_j&&(_j.error||_j.reason))_m=_j.error||_j.reason;}catch(_){}push({id:No(),role:"bot",kind:"text",text:_m});return;}
+      if(!res||!res.ok)throw new Error("http "+(res?res.status:"net"));
       const d=await res.json();
       setBusy(!1);
       if(d&&d.status==="need_info"){push({id:No(),role:"bot",kind:"ask",clarify:d.clarify||"",questions:Array.isArray(d.questions)?d.questions:[]});}
